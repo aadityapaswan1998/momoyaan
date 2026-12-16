@@ -1,0 +1,35 @@
+import { Check, Leaf, Plus } from 'lucide-react';
+
+export default function MenuItemCard({ item, index, count, onAdd, money, piecesPerBox }) {
+  return (
+    <article className="menu-card" style={{ '--card-index': index }}>
+      <div className="menu-image">
+        <img src={item.image} alt={`${item.name} momos`} loading="lazy" />
+        <span className="menu-tag">{item.tag}</span>
+        {item.vegetarian && (
+          <span className="menu-veg" aria-label="Vegetarian">
+            <Leaf size={12} />
+          </span>
+        )}
+      </div>
+      <div className="menu-card-info">
+        <div className="menu-card-title">
+          <h3>{item.name}</h3>
+          <span className="menu-price">{money(item.price)}</span>
+        </div>
+        <p>{item.description}</p>
+        <div className="menu-card-bottom">
+          <span className="portion"><span /> Box of {piecesPerBox} pcs</span>
+          <button className="add-button" type="button" onClick={onAdd}>
+            <Plus size={15} /> Add box
+          </button>
+        </div>
+        {count > 0 && (
+          <div className="added-state" aria-live="polite">
+            <Check size={13} /> {count} pcs in your bag
+          </div>
+        )}
+      </div>
+    </article>
+  );
+}

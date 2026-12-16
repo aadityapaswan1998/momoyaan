@@ -27,4 +27,4 @@ After deployment, point your domain to GitHub Pages at your registrar, wait for 
 
 ## Notes
 
-Menu prices, address, opening hours, and phone number are sample content in `src/App.jsx`; update them before launch. The reservation and checkout forms are front-end demos and do not send data to a restaurant or payment service.
+Wholesale menu entries and prices are maintained in `src/data/menuItems.js`; shared business contact details and PDF links are in `src/siteConfig.js`. Reusable React UI components live in `src/components/`. The supply and price-list PDFs are served from `public/`. The cart checkout remains a front-end demo; orders should be confirmed by phone or WhatsApp.
