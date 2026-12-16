@@ -1,0 +1,33 @@
+{
+  "id": "./",
+  "name": "Momoyaan — Fresh Handmade Wholesale Momos",
+  "short_name": "Momoyaan",
+  "description": "Fresh handmade wholesale momos for restaurants and cafés in Kolkata.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fff9df",
+  "theme_color": "#c81122",
+  "lang": "en-IN",
+  "categories": ["food", "business"],
+  "icons": [
+    {
+      "src": "./momoyaan-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./momoyaan-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./momoyaan-maskable-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

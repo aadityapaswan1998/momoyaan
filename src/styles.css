@@ -53,10 +53,18 @@ img { display: block; width: 100%; }
 .main-nav { display: flex; align-items: center; gap: clamp(24px, 3.2vw, 48px); font-size: 12px; font-weight: 600; }
 .main-nav > a { transition: color .18s ease; }
 .main-nav > a:hover, .footer-links a:hover { color: var(--orange); }
+.install-app-button { height: 41px; border: 1px solid var(--orange); border-radius: 5px; background: transparent; color: var(--orange-dark); display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 11px; font-size: 12px; font-weight: 700; cursor: pointer; transition: background .2s, color .2s; }
+.install-app-button:hover { background: var(--orange); color: white; }
 .cart-button { height: 41px; border: 1px solid #dedbd2; border-radius: 5px; background: transparent; display: inline-flex; align-items: center; gap: 9px; padding: 0 11px; font-size: 12px; font-weight: 600; cursor: pointer; transition: background .2s, border-color .2s; }
 .cart-button:hover { background: #fff; border-color: #bcb7aa; }
 .cart-count { background: var(--orange); color: white; border-radius: 50%; width: 19px; height: 19px; display: grid; place-items: center; font-size: 10px; }
 .mobile-menu-toggle { display: none; }
+.install-dialog-backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 22px; background: #17130fc2; }
+.install-dialog { position: relative; width: min(100%, 430px); padding: 34px; border-radius: 10px; background: var(--paper); box-shadow: 0 24px 70px #00000038; }
+.install-dialog-close { position: absolute; top: 16px; right: 16px; width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid #dedbd2; border-radius: 50%; background: transparent; color: var(--ink); cursor: pointer; }
+.install-dialog h2 { max-width: 290px; margin: 10px 0 12px; font-family: var(--serif); font-size: 30px; line-height: 1.15; }
+.install-dialog > p:not(.section-kicker) { color: var(--muted); font-size: 14px; line-height: 1.7; }
+.install-dialog .button { width: 100%; justify-content: center; margin-top: 15px; }
 
 .supply-hero {
   position: relative;
@@ -364,7 +372,9 @@ h1, h2, h3, p { margin-top: 0; }
   .main-nav { position: absolute; left: 0; right: 0; top: 66px; padding: 13px 20px 19px; background: var(--cream); border-bottom: 1px solid #e6e2d9; display: none; align-items: stretch; gap: 0; box-shadow: 0 10px 20px #0000000a; }
   .main-nav.is-open { display: flex; flex-direction: column; }
   .main-nav > a { padding: 12px 2px; border-bottom: 1px solid #eae6de; }
+  .install-app-button { align-self: flex-start; margin-top: 13px; }
   .cart-button { align-self: flex-start; margin-top: 13px; }
+  .install-dialog { padding: 30px 24px 24px; }
   .hero { min-height: unset; padding: 50px 23px 57px; display: flex; flex-direction: column; align-items: stretch; gap: 26px; }
   .hero h1 { font-size: clamp(57px, 15vw, 77px); letter-spacing: -2.6px; }
   .hero-description { font-size: 12px; max-width: 330px; }

@@ -2,6 +2,12 @@
 
 A responsive momo restaurant website built with React and Vite.
 
+## Install as an app
+
+Momoyaan is an installable Progressive Web App for desktop and mobile devices. Use the **Install app** button or your browser's install option on desktop and Android. On iPhone or iPad, open the site in Safari, tap **Share**, then choose **Add to Home Screen**.
+
+The app shell and brand assets are cached for offline use. Remote food photography and the linked PDFs require an internet connection.
+
 ## Run locally
 
 ```bash

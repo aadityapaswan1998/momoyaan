@@ -5,6 +5,7 @@ import {
   X,
   Heart,
 } from 'lucide-react';
+import InstallAppButton from './InstallAppButton.jsx';
 import { siteConfig } from '../siteConfig.js';
 
 export function Brand({ footer = false, onClick, name = siteConfig.name, logo = siteConfig.logo }) {
@@ -39,6 +40,7 @@ export function SiteHeader({ cartCount, onOpenCart }) {
         <a href="#menu" onClick={closeMobileNav}>The menu</a>
         <a href="#our-story" onClick={closeMobileNav}>Our little story</a>
         <a href="#visit" onClick={closeMobileNav}>Come say hi</a>
+        <InstallAppButton onInstall={closeMobileNav} />
         <button
           className="cart-button"
           type="button"
