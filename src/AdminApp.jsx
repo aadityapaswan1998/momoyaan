@@ -27,8 +27,14 @@ function AdminApp() {
   const [user, setUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const [section, setSection] = useState('orders');
+  const [authView, setAuthView] = useState('sign-in');
+  const [recoveryMode, setRecoveryMode] = useState(() => (
+    new URLSearchParams(window.location.search).get('mode') === 'recovery'
+  ));
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
   const [orderItems, setOrderItems] = useState([]);
@@ -92,7 +98,12 @@ function AdminApp() {
       setAuthReady(true);
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setRecoveryMode(true);
+        setError('');
+        setNotice('');
+      }
       setUser(session?.user || null);
       if (!session) {
         setProducts([]);
@@ -104,8 +115,8 @@ function AdminApp() {
   }, []);
 
   useEffect(() => {
-    if (user) loadData();
-  }, [user, loadData]);
+    if (user && !recoveryMode) loadData();
+  }, [user, recoveryMode, loadData]);
 
   const itemsByOrder = useMemo(() => orderItems.reduce((grouped, item) => {
     grouped[item.order_id] = [...(grouped[item.order_id] || []), item];
@@ -134,8 +145,60 @@ function AdminApp() {
     if (!supabase) return;
     setError('');
     setNotice('');
-    const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
-    if (signInError) setError(signInError.message);
+    try {
+      const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
+      if (signInError) setError(signInError.message);
+    } catch (signInError) {
+      setError(`Unable to sign in: ${signInError.message}`);
+    }
+  }
+
+  async function sendPasswordReset(event) {
+    event.preventDefault();
+    if (!supabase) return;
+    setError('');
+    setNotice('');
+    try {
+      const redirectTo = new URL(window.location.href);
+      redirectTo.search = '?mode=recovery';
+      redirectTo.hash = '';
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: redirectTo.toString(),
+      });
+      if (resetError) setError(resetError.message);
+      else setNotice('If an administrator account uses that email, a reset link is on its way. Check your inbox and spam folder.');
+    } catch (resetError) {
+      setError(`Unable to send a password reset email: ${resetError.message}`);
+    }
+  }
+
+  async function updateRecoveredPassword(event) {
+    event.preventDefault();
+    if (!supabase) return;
+    setError('');
+    setNotice('');
+    if (newPassword.length < 6) {
+      setError('Your new password must be at least 6 characters.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError('The passwords do not match.');
+      return;
+    }
+    try {
+      const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
+      if (updateError) {
+        setError(updateError.message);
+        return;
+      }
+      window.history.replaceState(null, '', window.location.pathname);
+      setRecoveryMode(false);
+      setNewPassword('');
+      setConfirmPassword('');
+      setNotice('Your password has been updated successfully.');
+    } catch (updateError) {
+      setError(`Unable to update your password: ${updateError.message}`);
+    }
   }
 
   async function signOut() {
@@ -251,17 +314,54 @@ function AdminApp() {
     );
   }
 
+  if (recoveryMode) {
+    return (
+      <main className="admin-gate">
+        <form className="admin-gate-card admin-login" onSubmit={updateRecoveredPassword}>
+          <div className="admin-brand"><span className="admin-brand-mark">M</span><span>momoyaan <small>ADMIN</small></span></div>
+          <h1>Choose a new password.</h1>
+          <p>Set a new password for your administrator account.</p>
+          {error && <div className="admin-alert error" role="alert">{error}</div>}
+          <label>New password<input type="password" autoComplete="new-password" minLength="6" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required /></label>
+          <label>Confirm new password<input type="password" autoComplete="new-password" minLength="6" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required /></label>
+          <button className="admin-button primary" type="submit">Update password</button>
+          <a className="admin-home-link" href="./">Back to Momoyaan</a>
+        </form>
+      </main>
+    );
+  }
+
   if (!user) {
     return (
       <main className="admin-gate">
-        <form className="admin-gate-card admin-login" onSubmit={signIn}>
+        <form className="admin-gate-card admin-login" onSubmit={authView === 'reset' ? sendPasswordReset : signIn}>
           <div className="admin-brand"><span className="admin-brand-mark">M</span><span>momoyaan <small>ADMIN</small></span></div>
-          <h1>Your order desk.</h1>
-          <p>Sign in with the administrator account for this Momoyaan store.</p>
+          <h1>{authView === 'reset' ? 'Reset your password.' : 'Your order desk.'}</h1>
+          <p>{authView === 'reset'
+            ? 'Enter your administrator email and we’ll send you a secure password reset link.'
+            : 'Sign in with the administrator account for this Momoyaan store.'}</p>
           {error && <div className="admin-alert error" role="alert">{error}</div>}
+          {notice && <div className="admin-alert success" role="status">{notice}</div>}
           <label>Email address<input type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
-          <label>Password<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>
-          <button className="admin-button primary" type="submit">Sign in</button>
+          {authView === 'sign-in' && (
+            <label>Password<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>
+          )}
+          <button className="admin-button primary" type="submit">
+            {authView === 'reset' ? 'Send reset link' : 'Sign in'}
+          </button>
+          {authView === 'sign-in' ? (
+            <button className="admin-forgot-link" type="button" onClick={() => {
+              setAuthView('reset');
+              setError('');
+              setNotice('');
+            }}>Forgot password?</button>
+          ) : (
+            <button className="admin-forgot-link" type="button" onClick={() => {
+              setAuthView('sign-in');
+              setError('');
+              setNotice('');
+            }}>Back to sign in</button>
+          )}
           <a className="admin-home-link" href="./">Back to Momoyaan</a>
         </form>
       </main>

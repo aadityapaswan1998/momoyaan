@@ -30,9 +30,10 @@ Open the local URL printed by Vite (usually `http://localhost:5173`). The public
   select id from auth.users where email = 'YOUR_ADMIN_EMAIL';
   ```
 
-4. Copy the project URL and anon/publishable key into `.env.local` using `.env.example` as a guide. These are public client settings; **never use the service-role key**.
-5. In GitHub repository settings, add Actions secrets named `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` with those same public values. Add the same variables to Netlify if deploying there.
-6. Open `/admin.html`, sign in, and enter the real stock count for each product before accepting online orders. Seed stock starts at zero intentionally.
+4. In **Authentication → URL Configuration**, set the Site URL to your deployed site and allow its admin redirect path. For this GitHub Pages deployment, add `https://aadityapaswan1998.github.io/momoyaan/**` to Redirect URLs so password recovery can return to the admin page.
+5. Copy the project URL and anon/publishable key into `.env.local` using `.env.example` as a guide. These are public client settings; **never use the service-role key**.
+6. In GitHub repository settings, add Actions secrets named `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` with those same public values. Add the same variables to Netlify if deploying there.
+7. Open `/admin.html`, sign in, and enter the real stock count for each product before accepting online orders. Use **Forgot password?** on the sign-in form if you need to reset the admin password. Seed stock starts at zero intentionally.
 
 The public checkout stores customer name, phone, delivery address, item/price snapshots, and reserves inventory in a database transaction. Products and prices are read from Supabase. Each product requires a 50-piece multiple and the combined order minimum is 200 pieces; cancelling an order restores its stock. Customers pay the delivery partner separately. Admin access is protected by Supabase Auth and row-level security.
 

@@ -116,6 +116,8 @@ button { color: inherit; }
 .admin-login { display: grid; gap: 14px; }
 .admin-login .admin-brand { margin-bottom: 14px; }
 .admin-login .admin-button { width: 100%; margin-top: 3px; }
+.admin-forgot-link { justify-self: center; padding: 2px 6px; border: 0; background: transparent; color: var(--admin-red); font-size: 12px; font-weight: 700; cursor: pointer; }
+.admin-forgot-link:hover { text-decoration: underline; }
 .admin-home-link { display: inline-block; margin-top: 15px; color: var(--admin-red); font-size: 12px; font-weight: 700; }
 .admin-login .admin-home-link { justify-self: center; }
 
