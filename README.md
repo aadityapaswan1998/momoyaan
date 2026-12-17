@@ -15,7 +15,26 @@ npm install
 npm run dev
 ```
 
-Open the local URL printed by Vite (usually `http://localhost:5173`). Create a production build with `npm run build` and preview it with `npm run preview`.
+For local order storage and admin access, copy `.env.example` to `.env.local` and set the Supabase project URL and public anon/publishable key. Never put a Supabase service-role key in the website or GitHub Actions secrets used by the frontend.
+
+Open the local URL printed by Vite (usually `http://localhost:5173`). The public website is at `/`; the admin dashboard is at `/admin.html`. Create a production build with `npm run build` and preview it with `npm run preview`.
+
+## Supabase setup
+
+1. Create a Supabase project and run `supabase/migrations/20261217000000_admin_orders.sql` in the Supabase SQL Editor (or apply it with the Supabase CLI).
+2. In Supabase Authentication, create an administrator user with email and password. Disable public sign-ups.
+3. Add that user's UUID to the administrator allowlist in the SQL Editor:
+
+  ```sql
+  insert into public.admin_users (user_id)
+  select id from auth.users where email = 'YOUR_ADMIN_EMAIL';
+  ```
+
+4. Copy the project URL and anon/publishable key into `.env.local` using `.env.example` as a guide. These are public client settings; **never use the service-role key**.
+5. In GitHub repository settings, add Actions secrets named `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` with those same public values. Add the same variables to Netlify if deploying there.
+6. Open `/admin.html`, sign in, and enter the real stock count for each product before accepting online orders. Seed stock starts at zero intentionally.
+
+The public checkout stores customer name, phone, delivery address, item/price snapshots, and reserves inventory in a database transaction. Products and prices are read from Supabase. Each product requires a 50-piece multiple and the combined order minimum is 200 pieces; cancelling an order restores its stock. Customers pay the delivery partner separately. Admin access is protected by Supabase Auth and row-level security.
 
 ## Deploy
 
@@ -33,4 +52,4 @@ After deployment, point your domain to GitHub Pages at your registrar, wait for 
 
 ## Notes
 
-Wholesale menu entries and prices are maintained in `src/data/menuItems.js`; shared business contact details and PDF links are in `src/siteConfig.js`. Reusable React UI components live in `src/components/`. The supply and price-list PDFs are served from `public/`. The cart checkout remains a front-end demo; orders should be confirmed by phone or WhatsApp.
+The public menu's sample data is in `src/data/menuItems.js`; with Supabase configured, the database is the live source of products and prices. Shared business contact details and PDF links are in `src/siteConfig.js`. Reusable public UI components live in `src/components/`. The supply and price-list PDFs are served from `public/`.

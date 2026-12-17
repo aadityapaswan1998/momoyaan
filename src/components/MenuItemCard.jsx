@@ -1,6 +1,8 @@
 import { Check, Leaf, Plus } from 'lucide-react';
 
-export default function MenuItemCard({ item, index, count, onAdd, money, piecesPerBox }) {
+export default function MenuItemCard({ item, index, count, onAdd, money, piecesPerBox, availablePieces, configured }) {
+  const canAdd = configured && count + piecesPerBox <= availablePieces;
+
   return (
     <article className="menu-card" style={{ '--card-index': index }}>
       <div className="menu-image">
@@ -20,8 +22,8 @@ export default function MenuItemCard({ item, index, count, onAdd, money, piecesP
         <p>{item.description}</p>
         <div className="menu-card-bottom">
           <span className="portion"><span /> Box of {piecesPerBox} pcs</span>
-          <button className="add-button" type="button" onClick={onAdd}>
-            <Plus size={15} /> Add box
+          <button className="add-button" type="button" onClick={onAdd} disabled={!canAdd}>
+            <Plus size={15} /> {!configured ? 'Call to order' : canAdd ? 'Add box' : 'Out of stock'}
           </button>
         </div>
         {count > 0 && (

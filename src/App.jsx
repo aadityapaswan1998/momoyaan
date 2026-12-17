@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -13,31 +13,73 @@ import MenuItemCard from './components/MenuItemCard.jsx';
 import SupplyBanner from './components/SupplyBanner.jsx';
 import WholesaleContactCard from './components/WholesaleContactCard.jsx';
 import WholesaleTerms from './components/WholesaleTerms.jsx';
-import { categories, menuItems } from './data/menuItems.js';
+import { menuItems as sampleMenuItems } from './data/menuItems.js';
 import { orderPolicy, siteConfig } from './siteConfig.js';
+import { supabase } from './supabaseClient.js';
 
 const money = (amount) => `₹${amount}`;
 
 function App() {
-  const [activeCategory, setActiveCategory] = useState(categories[0]);
+  const [products, setProducts] = useState(sampleMenuItems);
+  const [activeCategory, setActiveCategory] = useState('All momos');
   const [cart, setCart] = useState({});
   const [cartOpen, setCartOpen] = useState(false);
-  const [orderSent, setOrderSent] = useState(false);
+  const [orderReceipt, setOrderReceipt] = useState('');
+  const [catalogLoading, setCatalogLoading] = useState(Boolean(supabase));
+  const [catalogError, setCatalogError] = useState('');
+  const [orderError, setOrderError] = useState('');
+  const [orderLoading, setOrderLoading] = useState(false);
 
+  const categories = useMemo(
+    () => ['All momos', ...new Set(products.map((item) => item.category))],
+    [products],
+  );
   const visibleItems = useMemo(
     () =>
-      activeCategory === categories[0]
-        ? menuItems
-        : menuItems.filter((item) => item.category === activeCategory),
-    [activeCategory],
+      activeCategory === 'All momos'
+        ? products
+        : products.filter((item) => item.category === activeCategory),
+    [activeCategory, products],
   );
   const cartPieces = Object.values(cart).reduce((total, count) => total + count, 0);
   const cartBoxes = cartPieces / orderPolicy.piecesPerBox;
   const piecesUntilMinimum = Math.max(0, orderPolicy.minimumCombinedPieces - cartPieces);
-  const cartTotal = menuItems.reduce(
+  const cartTotal = products.reduce(
     (total, item) => total + item.price * (cart[item.id] || 0),
     0,
   );
+
+  useEffect(() => {
+    if (!supabase) return undefined;
+    let active = true;
+    async function loadCatalog() {
+      try {
+        const { data, error } = await supabase
+          .from('products')
+          .select('id,name,description,price,category,vegetarian,tag,image_url,stock_pieces')
+          .eq('active', true)
+          .order('name');
+        if (!active) return;
+        if (error) {
+          setCatalogError(`We couldn't load the live menu: ${error.message}`);
+        } else {
+          setProducts(data.map((product) => ({
+            ...product,
+            image: product.image_url || sampleMenuItems[0].image,
+            stockPieces: product.stock_pieces,
+          })));
+        }
+      } catch (error) {
+        if (active) setCatalogError(`We couldn't reach the live menu: ${error.message}`);
+      } finally {
+        if (active) setCatalogLoading(false);
+      }
+    }
+    loadCatalog();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   function updateCart(itemId, change) {
     setCart((current) => {
@@ -47,15 +89,41 @@ function App() {
         delete next[itemId];
         return next;
       }
+      const product = products.find((item) => item.id === itemId);
+      if (!product || nextCount > product.stockPieces) return current;
       return { ...current, [itemId]: nextCount };
     });
-    setOrderSent(false);
+    setOrderReceipt('');
+    setOrderError('');
   }
 
-  function submitOrder(event) {
+  async function submitOrder(event) {
     event.preventDefault();
-    if (cartPieces < orderPolicy.minimumCombinedPieces) return;
-    setOrderSent(true);
+    if (!supabase || catalogLoading || catalogError || cartPieces < orderPolicy.minimumCombinedPieces) return;
+    setOrderLoading(true);
+    setOrderError('');
+    const formData = new FormData(event.currentTarget);
+    try {
+      const { data, error } = await supabase.rpc('place_order', {
+        p_customer_name: formData.get('customer'),
+        p_customer_phone: formData.get('phone'),
+        p_delivery_address: formData.get('address'),
+        p_items: Object.entries(cart).map(([product_id, quantity]) => ({ product_id, quantity })),
+      });
+      if (error) {
+        setOrderError(`We couldn't place this order: ${error.message}`);
+      } else {
+        setProducts((current) => current.map((product) => ({
+          ...product,
+          stockPieces: product.stockPieces - (cart[product.id] || 0),
+        })));
+        setOrderReceipt(data);
+      }
+    } catch (error) {
+      setOrderError(`We couldn't reach the order service: ${error.message}`);
+    } finally {
+      setOrderLoading(false);
+    }
   }
 
   return (
@@ -101,6 +169,12 @@ function App() {
             </div>
             <span className="menu-count">{visibleItems.length} WHOLESALE OPTIONS</span>
           </div>
+          {catalogLoading && <p className="catalog-notice" role="status">Loading today’s live menu and stock…</p>}
+          {catalogError && <p className="catalog-notice catalog-error" role="alert">{catalogError}</p>}
+          {!supabase && <p className="catalog-notice">Online ordering is being set up. Please call or WhatsApp us to place an order.</p>}
+          {supabase && !catalogLoading && !catalogError && products.length === 0 && (
+            <p className="catalog-notice" role="status">No products are currently available. Please contact us for today’s supply.</p>
+          )}
           <div className="menu-grid">
             {visibleItems.map((item, index) => (
               <MenuItemCard
@@ -111,6 +185,8 @@ function App() {
                 onAdd={() => updateCart(item.id, orderPolicy.piecesPerBox)}
                 piecesPerBox={orderPolicy.piecesPerBox}
                 money={money}
+                availablePieces={supabase ? item.stockPieces : 0}
+                configured={Boolean(supabase) && !catalogLoading && !catalogError}
               />
             ))}
           </div>
@@ -195,28 +271,36 @@ function App() {
             ) : (
               <>
                 <div className="cart-items">
-                  {menuItems.filter((item) => cart[item.id]).map((item) => (
+                  {products.filter((item) => cart[item.id]).map((item) => (
                     <div className="cart-item" key={item.id}>
                       <img src={item.image} alt="" />
                       <div className="cart-item-details"><strong>{item.name}</strong><span>{money(item.price)} per piece · {orderPolicy.piecesPerBox} pcs per box</span></div>
                       <div className="quantity-control">
                         <button type="button" aria-label={`Remove one ${orderPolicy.piecesPerBox}-piece box of ${item.name}`} onClick={() => updateCart(item.id, -orderPolicy.piecesPerBox)}><Minus size={13} /></button>
                         <span>{cart[item.id]} pcs</span>
-                        <button type="button" aria-label={`Add one ${orderPolicy.piecesPerBox}-piece box of ${item.name}`} onClick={() => updateCart(item.id, orderPolicy.piecesPerBox)}><Plus size={13} /></button>
+                        <button type="button" aria-label={`Add one ${orderPolicy.piecesPerBox}-piece box of ${item.name}`} disabled={!supabase || cart[item.id] + orderPolicy.piecesPerBox > item.stockPieces} onClick={() => updateCart(item.id, orderPolicy.piecesPerBox)}><Plus size={13} /></button>
                       </div>
                     </div>
                   ))}
                 </div>
                 <form className="checkout" onSubmit={submitOrder}>
                   <label>Your name<input name="customer" placeholder="First name" required /></label>
+                  <label>Contact number<input name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="Your phone number" required /></label>
                   <label>Delivery address<textarea name="address" placeholder="Where should we bring the good stuff?" rows="2" required /></label>
                   <div className="cart-total"><span>Product total (delivery extra)</span><strong>{money(cartTotal)}</strong></div>
-                  <button className="button button-primary checkout-button" type="submit" disabled={piecesUntilMinimum > 0}>Place order <ArrowRight size={16} /></button>
-                  {orderSent && <p className="form-success" role="status"><Check size={15} /> Order noted! Call us at {siteConfig.phone} to confirm.</p>}
+                  <button className="button button-primary checkout-button" type="submit" disabled={piecesUntilMinimum > 0 || !supabase || catalogLoading || Boolean(catalogError) || orderLoading || Boolean(orderReceipt)}>
+                    {orderLoading ? 'Sending order…' : 'Place order'} <ArrowRight size={16} />
+                  </button>
+                  {orderError && <p className="form-error" role="alert">{orderError}</p>}
+                  {orderReceipt && <p className="form-success" role="status"><Check size={15} /> Order received! Reference {orderReceipt.slice(0, 8).toUpperCase()}. We’ll contact you to confirm.</p>}
                   <p className="checkout-note" aria-live="polite">
                     {piecesUntilMinimum > 0
                       ? `Minimum combined order is ${orderPolicy.minimumCombinedPieces} pieces. Add ${piecesUntilMinimum} more pieces to continue.`
-                      : 'Delivery is charged separately. Ordering is a demo; call or WhatsApp to confirm.'}
+                      : !supabase
+                        ? 'Online ordering is being set up. Please call or WhatsApp us to order.'
+                        : catalogError
+                          ? 'Live ordering is temporarily unavailable. Please call or WhatsApp us.'
+                          : 'Delivery is charged separately and paid by the customer to the courier partner.'}
                   </p>
                 </form>
               </>
