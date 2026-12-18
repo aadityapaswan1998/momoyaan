@@ -28,11 +28,8 @@ function AdminApp() {
   const [authReady, setAuthReady] = useState(false);
   const [section, setSection] = useState('orders');
   const [authView, setAuthView] = useState('sign-in');
-  const [recoveryMode, setRecoveryMode] = useState(() => (
-    new URLSearchParams(window.location.search).get('mode') === 'recovery'
-  ));
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [otpCode, setOtpCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [products, setProducts] = useState([]);
@@ -44,6 +41,7 @@ function AdminApp() {
   const [busyOrder, setBusyOrder] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
 
   const loadData = useCallback(async () => {
     if (!supabase || !user) return;
@@ -98,12 +96,7 @@ function AdminApp() {
       setAuthReady(true);
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'PASSWORD_RECOVERY') {
-        setRecoveryMode(true);
-        setError('');
-        setNotice('');
-      }
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user || null);
       if (!session) {
         setProducts([]);
@@ -115,8 +108,8 @@ function AdminApp() {
   }, []);
 
   useEffect(() => {
-    if (user && !recoveryMode) loadData();
-  }, [user, recoveryMode, loadData]);
+    if (user && authView === 'sign-in') loadData();
+  }, [user, authView, loadData]);
 
   const itemsByOrder = useMemo(() => orderItems.reduce((grouped, item) => {
     grouped[item.order_id] = [...(grouped[item.order_id] || []), item];
@@ -140,35 +133,73 @@ function AdminApp() {
     lowStock: products.filter((product) => product.active && product.stock_pieces < 50).length,
   }), [orders, products]);
 
-  async function signIn(event) {
+  async function requestOtp(event, flow, isResend = false) {
     event.preventDefault();
     if (!supabase) return;
     setError('');
     setNotice('');
+    setAuthBusy(true);
     try {
-      const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
-      if (signInError) setError(signInError.message);
-    } catch (signInError) {
-      setError(`Unable to sign in: ${signInError.message}`);
+      const emailAddress = email.trim();
+      const result = flow === 'recovery'
+        ? await supabase.auth.resetPasswordForEmail(emailAddress)
+        : await supabase.auth.signInWithOtp({
+          email: emailAddress,
+          options: { shouldCreateUser: false },
+        });
+      if (result.error) {
+        setError(result.error.message);
+      } else {
+        setEmail(emailAddress);
+        setOtpCode('');
+        setAuthView(flow === 'recovery' ? 'verify-reset' : 'verify-sign-in');
+        setNotice(isResend
+          ? 'A new code has been sent. Use the latest code from your email.'
+          : 'If this email belongs to an administrator, a verification code has been sent. Check your inbox and spam folder.');
+      }
+    } catch (requestError) {
+      setError(`Unable to send an email code: ${requestError.message}`);
+    } finally {
+      setAuthBusy(false);
     }
   }
 
-  async function sendPasswordReset(event) {
+  async function verifyOtp(event, flow) {
     event.preventDefault();
     if (!supabase) return;
     setError('');
     setNotice('');
+    const token = otpCode.trim();
+    if (!/^\d{6}$/.test(token)) {
+      setError('Enter the 6-digit code from your email.');
+      return;
+    }
+    setAuthBusy(true);
     try {
-      const redirectTo = new URL(window.location.href);
-      redirectTo.search = '?mode=recovery';
-      redirectTo.hash = '';
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-        redirectTo: redirectTo.toString(),
+      const { data, error: verifyError } = await supabase.auth.verifyOtp({
+        email: email.trim(),
+        token,
+        type: flow === 'recovery' ? 'recovery' : 'email',
       });
-      if (resetError) setError(resetError.message);
-      else setNotice('If an administrator account uses that email, a reset link is on its way. Check your inbox and spam folder.');
-    } catch (resetError) {
-      setError(`Unable to send a password reset email: ${resetError.message}`);
+      if (verifyError) {
+        setError(verifyError.message);
+      } else if (!data.session) {
+        setError('The code was accepted but no authentication session was created. Request a new code and try again.');
+      } else {
+        setUser(data.user || data.session.user);
+        setOtpCode('');
+        if (flow === 'recovery') {
+          setAuthView('set-password');
+          setNotice('Code verified. Choose a new password.');
+        } else {
+          setAuthView('sign-in');
+          setNotice('Email verified. You are signed in.');
+        }
+      }
+    } catch (verifyError) {
+      setError(`Unable to verify the email code: ${verifyError.message}`);
+    } finally {
+      setAuthBusy(false);
     }
   }
 
@@ -185,19 +216,34 @@ function AdminApp() {
       setError('The passwords do not match.');
       return;
     }
+    setAuthBusy(true);
     try {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) {
+        setError(sessionError.message);
+        return;
+      }
+      if (!sessionData.session) {
+        setAuthView('request-reset');
+        setOtpCode('');
+        setError('Your verified recovery session has expired. Request a new password-reset code.');
+        return;
+      }
       const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
       if (updateError) {
         setError(updateError.message);
         return;
       }
-      window.history.replaceState(null, '', window.location.pathname);
-      setRecoveryMode(false);
       setNewPassword('');
       setConfirmPassword('');
-      setNotice('Your password has been updated successfully.');
+      setAuthView('sign-in');
+      setNotice('Your password has been updated. Sign in with a new email code.');
+      const { error: signOutError } = await supabase.auth.signOut();
+      if (signOutError) setError(`Password updated, but the recovery session could not be closed: ${signOutError.message}`);
     } catch (updateError) {
       setError(`Unable to update your password: ${updateError.message}`);
+    } finally {
+      setAuthBusy(false);
     }
   }
 
@@ -314,53 +360,92 @@ function AdminApp() {
     );
   }
 
-  if (recoveryMode) {
+  if (authView === 'set-password') {
     return (
       <main className="admin-gate">
         <form className="admin-gate-card admin-login" onSubmit={updateRecoveredPassword}>
           <div className="admin-brand"><span className="admin-brand-mark">M</span><span>momoyaan <small>ADMIN</small></span></div>
           <h1>Choose a new password.</h1>
-          <p>Set a new password for your administrator account.</p>
+          <p>Your email code is verified. Set a new password for your administrator account.</p>
           {error && <div className="admin-alert error" role="alert">{error}</div>}
           <label>New password<input type="password" autoComplete="new-password" minLength="6" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required /></label>
           <label>Confirm new password<input type="password" autoComplete="new-password" minLength="6" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required /></label>
-          <button className="admin-button primary" type="submit">Update password</button>
+          <button className="admin-button primary" type="submit" disabled={authBusy}>{authBusy ? 'Updating…' : 'Update password'}</button>
           <a className="admin-home-link" href="./">Back to Momoyaan</a>
         </form>
       </main>
     );
   }
 
-  if (!user) {
+  if (!user || authView !== 'sign-in') {
+    const emailEntryView = authView === 'sign-in' || authView === 'request-reset';
+    const recoveryView = authView === 'request-reset' || authView === 'verify-reset';
+    const verifyView = authView === 'verify-sign-in' || authView === 'verify-reset';
+    const title = authView === 'request-reset'
+      ? 'Reset your password.'
+      : verifyView
+        ? 'Check your email.'
+        : 'Your order desk.';
+    const description = authView === 'request-reset'
+      ? 'Enter your administrator email and we’ll send a password-reset code.'
+      : verifyView
+        ? `Enter the 6-digit code sent to ${email}.`
+        : 'Sign in securely with a one-time code sent to your administrator email.';
+    const requestFlow = recoveryView ? 'recovery' : 'sign-in';
+
     return (
       <main className="admin-gate">
-        <form className="admin-gate-card admin-login" onSubmit={authView === 'reset' ? sendPasswordReset : signIn}>
+        <form
+          className="admin-gate-card admin-login"
+          onSubmit={(event) => {
+            if (emailEntryView) requestOtp(event, requestFlow);
+            else verifyOtp(event, requestFlow);
+          }}
+        >
           <div className="admin-brand"><span className="admin-brand-mark">M</span><span>momoyaan <small>ADMIN</small></span></div>
-          <h1>{authView === 'reset' ? 'Reset your password.' : 'Your order desk.'}</h1>
-          <p>{authView === 'reset'
-            ? 'Enter your administrator email and we’ll send you a secure password reset link.'
-            : 'Sign in with the administrator account for this Momoyaan store.'}</p>
+          <h1>{title}</h1>
+          <p>{description}</p>
           {error && <div className="admin-alert error" role="alert">{error}</div>}
           {notice && <div className="admin-alert success" role="status">{notice}</div>}
-          <label>Email address<input type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
-          {authView === 'sign-in' && (
-            <label>Password<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>
+          {emailEntryView ? (
+            <label>Email address<input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
+          ) : (
+            <>
+              <p className="admin-otp-email">{email}</p>
+              <label>6-digit email code<input className="admin-otp-input" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength="6" value={otpCode} onChange={(event) => setOtpCode(event.target.value.replace(/\D/g, '').slice(0, 6))} required /></label>
+            </>
           )}
-          <button className="admin-button primary" type="submit">
-            {authView === 'reset' ? 'Send reset link' : 'Sign in'}
+          <button className="admin-button primary" type="submit" disabled={authBusy}>
+            {authBusy
+              ? 'Please wait…'
+              : authView === 'sign-in'
+                ? 'Send sign-in code'
+                : authView === 'request-reset'
+                  ? 'Send password-reset code'
+                  : 'Verify code'}
           </button>
           {authView === 'sign-in' ? (
             <button className="admin-forgot-link" type="button" onClick={() => {
-              setAuthView('reset');
+              setAuthView('request-reset');
               setError('');
               setNotice('');
-            }}>Forgot password?</button>
+            }} disabled={authBusy}>Forgot password?</button>
+          ) : verifyView ? (
+            <>
+              <button className="admin-forgot-link" type="button" onClick={(event) => requestOtp(event, requestFlow, true)} disabled={authBusy}>Resend code</button>
+              <button className="admin-forgot-link" type="button" onClick={() => {
+                setAuthView('sign-in');
+                setOtpCode('');
+                setError('');
+                setNotice('');
+              }} disabled={authBusy}>Use a different email</button>
+            </>
           ) : (
             <button className="admin-forgot-link" type="button" onClick={() => {
               setAuthView('sign-in');
               setError('');
               setNotice('');
-            }}>Back to sign in</button>
+            }} disabled={authBusy}>Back to sign in</button>
           )}
           <a className="admin-home-link" href="./">Back to Momoyaan</a>
         </form>

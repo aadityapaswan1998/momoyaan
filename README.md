@@ -22,7 +22,7 @@ Open the local URL printed by Vite (usually `http://localhost:5173`). The public
 ## Supabase setup
 
 1. Create a Supabase project and run `supabase/migrations/20261217000000_admin_orders.sql` in the Supabase SQL Editor (or apply it with the Supabase CLI).
-2. In Supabase Authentication, create an administrator user with email and password. Disable public sign-ups.
+2. In Supabase Authentication, invite the administrator email or create its Auth user. Disable public sign-ups.
 3. Add that user's UUID to the administrator allowlist in the SQL Editor:
 
   ```sql
@@ -30,10 +30,11 @@ Open the local URL printed by Vite (usually `http://localhost:5173`). The public
   select id from auth.users where email = 'YOUR_ADMIN_EMAIL';
   ```
 
-4. In **Authentication → URL Configuration**, set the Site URL to your deployed site and allow its admin redirect path. For this GitHub Pages deployment, add `https://aadityapaswan1998.github.io/momoyaan/**` to Redirect URLs so password recovery can return to the admin page.
+4. In **Authentication → URL Configuration**, set the Site URL to your deployed site and allow its admin redirect path. For this GitHub Pages deployment, add `https://aadityapaswan1998.github.io/momoyaan/**` to Redirect URLs.
 5. Copy the project URL and anon/publishable key into `.env.local` using `.env.example` as a guide. These are public client settings; **never use the service-role key**.
 6. In GitHub repository settings, add Actions secrets named `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` with those same public values. Add the same variables to Netlify if deploying there.
-7. Open `/admin.html`, sign in, and enter the real stock count for each product before accepting online orders. Use **Forgot password?** on the sign-in form if you need to reset the admin password. Seed stock starts at zero intentionally.
+7. Configure custom SMTP in Supabase **Authentication → SMTP Settings**. Update the **Magic link or OTP** and **Reset password** email templates to include `{{ .Token }}` so the one-time codes appear in the emails.
+8. Open `/admin.html` and sign in with the code sent to the administrator email. **Forgot password?** sends a recovery code; verify it before setting a new password. Enter the real stock count for each product before accepting online orders. Seed stock starts at zero intentionally.
 
 The public checkout stores customer name, phone, delivery address, item/price snapshots, and reserves inventory in a database transaction. Products and prices are read from Supabase. Each product requires a 50-piece multiple and the combined order minimum is 200 pieces; cancelling an order restores its stock. Customers pay the delivery partner separately. Admin access is protected by Supabase Auth and row-level security.
 

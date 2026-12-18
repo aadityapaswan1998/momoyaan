@@ -118,6 +118,9 @@ button { color: inherit; }
 .admin-login .admin-button { width: 100%; margin-top: 3px; }
 .admin-forgot-link { justify-self: center; padding: 2px 6px; border: 0; background: transparent; color: var(--admin-red); font-size: 12px; font-weight: 700; cursor: pointer; }
 .admin-forgot-link:hover { text-decoration: underline; }
+.admin-forgot-link:disabled { opacity: .58; cursor: wait; }
+.admin-login .admin-otp-email { margin: 0; color: var(--admin-ink); font-size: 12px; font-weight: 700; overflow-wrap: anywhere; }
+.admin-login .admin-otp-input { text-align: center; font-size: 19px; font-weight: 700; letter-spacing: .35em; }
 .admin-home-link { display: inline-block; margin-top: 15px; color: var(--admin-red); font-size: 12px; font-weight: 700; }
 .admin-login .admin-home-link { justify-self: center; }
 
