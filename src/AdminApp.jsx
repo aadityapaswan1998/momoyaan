@@ -4,6 +4,7 @@ import {
   ClipboardList,
   Download,
   LogOut,
+  Plus,
   RefreshCw,
   Users,
   Utensils,
@@ -272,6 +273,23 @@ function AdminApp() {
     setBusyOrder('');
   }
 
+  async function updatePaymentStatus(orderId, status) {
+    if (!supabase) return;
+    setBusyOrder(orderId);
+    setError('');
+    setNotice('');
+    const { error: updateError } = await supabase.rpc('admin_set_payment_status', {
+      p_order_id: orderId,
+      p_payment_status: status,
+    });
+    if (updateError) setError(updateError.message);
+    else {
+      setNotice(`Payment marked ${status}.`);
+      await loadData();
+    }
+    setBusyOrder('');
+  }
+
   function changeProduct(productId, field, value) {
     setProductEdits((current) => ({
       ...current,
@@ -299,6 +317,7 @@ function AdminApp() {
       image_url: edit.image_url.trim(),
       stock_pieces: stock,
       active: edit.active,
+      in_stock: edit.in_stock !== false,
     }).eq('id', productId);
     if (updateError) setError(updateError.message);
     else {
@@ -333,6 +352,7 @@ function AdminApp() {
       tag: 'FRESH DAILY',
       image_url: String(form.get('image_url') || '').trim(),
       stock_pieces: 0,
+      in_stock: true,
     });
     if (insertError) setError(insertError.message);
     else {
@@ -497,7 +517,14 @@ function AdminApp() {
                       <time dateTime={order.created_at}>{dateTime(order.created_at)}</time>
                     </div>
                     <div className="order-card-content">
-                      <div className="order-customer"><strong>{order.customer_name}</strong><a href={`tel:${order.customer_phone}`}>{order.customer_phone}</a><span>{order.delivery_address}</span></div>
+                      <div className="order-customer">
+                        <strong>{order.customer_name}</strong>
+                        <a href={`tel:${order.customer_phone}`}>{order.customer_phone}</a>
+                        <span>{order.delivery_address}</span>
+                        <span className="payment-badge">
+                          {order.payment_method === 'online' ? 'Online payment' : 'Cash on delivery'} · {order.payment_status || 'pending'}
+                        </span>
+                      </div>
                       <div className="order-lines">
                         {(itemsByOrder[order.id] || []).map((item) => (
                           <div key={item.id}><span>{item.product_name} · {item.quantity} pcs</span><strong>{money(item.line_total)}</strong></div>
@@ -510,6 +537,14 @@ function AdminApp() {
                       <select id={`status-${order.id}`} value={order.status} disabled={busyOrder === order.id || order.status === 'cancelled'} onChange={(event) => updateOrderStatus(order.id, event.target.value)}>
                         {orderStatuses.map((status) => <option value={status} key={status}>{status}</option>)}
                       </select>
+                      {order.payment_method === 'online' && (
+                        <>
+                          <label htmlFor={`payment-${order.id}`}>Payment</label>
+                          <select id={`payment-${order.id}`} value={order.payment_status || 'pending'} disabled={busyOrder === order.id} onChange={(event) => updatePaymentStatus(order.id, event.target.value)}>
+                            {['pending', 'paid', 'failed', 'refunded'].map((status) => <option value={status} key={status}>{status}</option>)}
+                          </select>
+                        </>
+                      )}
                       {busyOrder === order.id && <span>Saving…</span>}
                     </div>
                   </article>
@@ -529,7 +564,13 @@ function AdminApp() {
                   const edit = productEdits[product.id] || product;
                   return (
                     <form className="product-admin-card" key={product.id} onSubmit={(event) => saveProduct(event, product.id)}>
-                      <div className="product-admin-heading"><div><strong>{product.name}</strong><span>Code: {product.id}</span></div><label className="active-toggle"><input type="checkbox" checked={Boolean(edit.active)} onChange={(event) => changeProduct(product.id, 'active', event.target.checked)} />Active</label></div>
+                      <div className="product-admin-heading">
+                        <div><strong>{product.name}</strong><span>Code: {product.id}</span></div>
+                        <div className="product-admin-toggles">
+                          <label className="active-toggle"><input type="checkbox" checked={Boolean(edit.active)} onChange={(event) => changeProduct(product.id, 'active', event.target.checked)} />Active</label>
+                          <label className="active-toggle"><input type="checkbox" checked={edit.in_stock !== false} onChange={(event) => changeProduct(product.id, 'in_stock', event.target.checked)} />In stock</label>
+                        </div>
+                      </div>
                       <label>Product name<input value={edit.name} onChange={(event) => changeProduct(product.id, 'name', event.target.value)} required /></label>
                       <label>Description<textarea value={edit.description} onChange={(event) => changeProduct(product.id, 'description', event.target.value)} rows="2" /></label>
                       <label>Product image URL<input value={edit.image_url} onChange={(event) => changeProduct(product.id, 'image_url', event.target.value)} /></label>
@@ -544,8 +585,8 @@ function AdminApp() {
               </div>
             </section>
             <section className="admin-panel add-product-panel">
-              <div className="panel-heading"><div><h2>Add a product</h2><p>New products start with zero stock and remain unavailable until stock is added.</p></div></div>
-              <form className="add-product-form" onSubmit={addProduct}>
+              <div className="panel-heading"><div><h2>Add a product</h2><p>New products start with zero stock and remain unavailable until stock is added.</p></div><button className="admin-button primary" type="button" onClick={() => document.getElementById('add-product-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}><Plus size={15} /> Add product</button></div>
+              <form id="add-product-form" className="add-product-form" onSubmit={addProduct}>
                 <label>Name<input name="name" required maxLength="100" /></label>
                 <label>Description<input name="description" maxLength="300" /></label>
                 <label>Image URL<input name="image_url" type="url" /></label>

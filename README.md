@@ -22,6 +22,7 @@ Open the local URL printed by Vite (usually `http://localhost:5173`). The public
 ## Supabase setup
 
 1. Create a Supabase project and run `supabase/migrations/20261217000000_admin_orders.sql` in the Supabase SQL Editor (or apply it with the Supabase CLI).
+   Then apply `supabase/migrations/20261218000000_order_payment.sql` and `supabase/migrations/20261218010000_product_availability.sql` in timestamp order.
 2. In Supabase Authentication, invite the administrator email or create its Auth user. Disable public sign-ups.
 3. Add that user's UUID to the administrator allowlist in the SQL Editor:
 

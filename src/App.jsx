@@ -29,6 +29,7 @@ function App() {
   const [catalogError, setCatalogError] = useState('');
   const [orderError, setOrderError] = useState('');
   const [orderLoading, setOrderLoading] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState('cod');
 
   const categories = useMemo(
     () => ['All momos', ...new Set(products.map((item) => item.category))],
@@ -36,9 +37,10 @@ function App() {
   );
   const visibleItems = useMemo(
     () =>
-      activeCategory === 'All momos'
+      (activeCategory === 'All momos'
         ? products
-        : products.filter((item) => item.category === activeCategory),
+        : products.filter((item) => item.category === activeCategory)
+      ),
     [activeCategory, products],
   );
   const cartPieces = Object.values(cart).reduce((total, count) => total + count, 0);
@@ -56,7 +58,7 @@ function App() {
       try {
         const { data, error } = await supabase
           .from('products')
-          .select('id,name,description,price,category,vegetarian,tag,image_url,stock_pieces')
+          .select('id,name,description,price,category,vegetarian,tag,image_url,stock_pieces,in_stock')
           .eq('active', true)
           .order('name');
         if (!active) return;
@@ -67,6 +69,7 @@ function App() {
             ...product,
             image: product.image_url || sampleMenuItems[0].image,
             stockPieces: product.stock_pieces,
+            inStock: product.in_stock !== false,
           })));
         }
       } catch (error) {
@@ -90,7 +93,7 @@ function App() {
         return next;
       }
       const product = products.find((item) => item.id === itemId);
-      if (!product || nextCount > product.stockPieces) return current;
+      if (!product || product.inStock === false || nextCount > product.stockPieces) return current;
       return { ...current, [itemId]: nextCount };
     });
     setOrderReceipt('');
@@ -108,6 +111,7 @@ function App() {
         p_customer_name: formData.get('customer'),
         p_customer_phone: formData.get('phone'),
         p_delivery_address: formData.get('address'),
+        p_payment_method: paymentMethod,
         p_items: Object.entries(cart).map(([product_id, quantity]) => ({ product_id, quantity })),
       });
       if (error) {
@@ -287,6 +291,17 @@ function App() {
                   <label>Your name<input name="customer" placeholder="First name" required /></label>
                   <label>Contact number<input name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="Your phone number" required /></label>
                   <label>Delivery address<textarea name="address" placeholder="Where should we bring the good stuff?" rows="2" required /></label>
+                  <fieldset className="payment-options">
+                    <legend>Payment option</legend>
+                    <label>
+                      <input type="radio" name="payment" value="cod" checked={paymentMethod === 'cod'} onChange={() => setPaymentMethod('cod')} />
+                      <span><strong>Cash on delivery</strong><small>Pay the delivery partner when the order arrives</small></span>
+                    </label>
+                    <label>
+                      <input type="radio" name="payment" value="online" checked={paymentMethod === 'online'} onChange={() => setPaymentMethod('online')} />
+                      <span><strong>Online payment</strong><small>Pay after Momoyaan confirms and sends a payment link</small></span>
+                    </label>
+                  </fieldset>
                   <div className="cart-total"><span>Product total (delivery extra)</span><strong>{money(cartTotal)}</strong></div>
                   <button className="button button-primary checkout-button" type="submit" disabled={piecesUntilMinimum > 0 || !supabase || catalogLoading || Boolean(catalogError) || orderLoading || Boolean(orderReceipt)}>
                     {orderLoading ? 'Sending order…' : 'Place order'} <ArrowRight size={16} />

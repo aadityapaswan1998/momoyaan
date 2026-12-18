@@ -1,7 +1,11 @@
 import { Check, Leaf, Plus } from 'lucide-react';
 
 export default function MenuItemCard({ item, index, count, onAdd, money, piecesPerBox, availablePieces, configured }) {
-  const canAdd = configured && count + piecesPerBox <= availablePieces;
+  const outOfStock = item.inStock === false;
+  const canAdd = configured
+    && !outOfStock
+    && Number(availablePieces) >= piecesPerBox
+    && count + piecesPerBox <= Number(availablePieces);
 
   return (
     <article className="menu-card" style={{ '--card-index': index }}>
@@ -14,6 +18,7 @@ export default function MenuItemCard({ item, index, count, onAdd, money, piecesP
           </span>
         )}
       </div>
+      {outOfStock && <span className="menu-out-of-stock">Out of stock</span>}
       <div className="menu-card-info">
         <div className="menu-card-title">
           <h3>{item.name}</h3>
@@ -23,7 +28,7 @@ export default function MenuItemCard({ item, index, count, onAdd, money, piecesP
         <div className="menu-card-bottom">
           <span className="portion"><span /> Box of {piecesPerBox} pcs</span>
           <button className="add-button" type="button" onClick={onAdd} disabled={!canAdd}>
-            <Plus size={15} /> {!configured ? 'Call to order' : canAdd ? 'Add box' : 'Out of stock'}
+            <Plus size={15} /> {!configured ? 'Call to order' : 'Add box'}
           </button>
         </div>
         {count > 0 && (
