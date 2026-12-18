@@ -93,7 +93,7 @@ function App() {
         return next;
       }
       const product = products.find((item) => item.id === itemId);
-      if (!product || product.inStock === false || nextCount > product.stockPieces) return current;
+      if (!product || product.inStock === false) return current;
       return { ...current, [itemId]: nextCount };
     });
     setOrderReceipt('');
@@ -186,10 +186,12 @@ function App() {
                 item={item}
                 index={index}
                 count={cart[item.id] || 0}
-                onAdd={() => updateCart(item.id, orderPolicy.piecesPerBox)}
+                onAdd={() => {
+                  updateCart(item.id, orderPolicy.piecesPerBox);
+                  setCartOpen(true);
+                }}
                 piecesPerBox={orderPolicy.piecesPerBox}
                 money={money}
-                availablePieces={supabase ? item.stockPieces : 0}
                 configured={Boolean(supabase) && !catalogLoading && !catalogError}
               />
             ))}
@@ -278,11 +280,14 @@ function App() {
                   {products.filter((item) => cart[item.id]).map((item) => (
                     <div className="cart-item" key={item.id}>
                       <img src={item.image} alt="" />
-                      <div className="cart-item-details"><strong>{item.name}</strong><span>{money(item.price)} per piece · {orderPolicy.piecesPerBox} pcs per box</span></div>
+                      <div className="cart-item-details">
+                        <strong>{item.name}</strong>
+                        <span>{cart[item.id] / orderPolicy.piecesPerBox} {cart[item.id] / orderPolicy.piecesPerBox === 1 ? 'box' : 'boxes'} · {cart[item.id]} pcs · {money(item.price * cart[item.id])}</span>
+                      </div>
                       <div className="quantity-control">
                         <button type="button" aria-label={`Remove one ${orderPolicy.piecesPerBox}-piece box of ${item.name}`} onClick={() => updateCart(item.id, -orderPolicy.piecesPerBox)}><Minus size={13} /></button>
                         <span>{cart[item.id]} pcs</span>
-                        <button type="button" aria-label={`Add one ${orderPolicy.piecesPerBox}-piece box of ${item.name}`} disabled={!supabase || cart[item.id] + orderPolicy.piecesPerBox > item.stockPieces} onClick={() => updateCart(item.id, orderPolicy.piecesPerBox)}><Plus size={13} /></button>
+                        <button type="button" aria-label={`Add one ${orderPolicy.piecesPerBox}-piece box of ${item.name}`} disabled={!supabase || item.inStock === false} onClick={() => updateCart(item.id, orderPolicy.piecesPerBox)}><Plus size={13} /></button>
                       </div>
                     </div>
                   ))}
