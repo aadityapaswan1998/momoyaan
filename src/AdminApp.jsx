@@ -14,7 +14,7 @@ import { supabase, supabaseConfigurationError } from './supabaseClient.js';
 const orderStatuses = ['pending', 'confirmed', 'preparing', 'ready', 'dispatched', 'delivered', 'cancelled'];
 const sections = [
   { id: 'orders', label: 'Orders', icon: ClipboardList },
-  { id: 'products', label: 'Products & stock', icon: Boxes },
+  { id: 'products', label: 'Products & availability', icon: Boxes },
   { id: 'customers', label: 'Customers', icon: Users },
   { id: 'reports', label: 'Reports', icon: Download },
 ];
@@ -131,7 +131,7 @@ function AdminApp() {
     pending: orders.filter((order) => order.status === 'pending').length,
     pieces: orders.filter((order) => order.status !== 'cancelled')
       .reduce((sum, order) => sum + order.total_pieces, 0),
-    lowStock: products.filter((product) => product.active && product.stock_pieces < 50).length,
+    outOfStock: products.filter((product) => product.active && product.in_stock === false).length,
   }), [orders, products]);
 
   async function requestOtp(event, flow, isResend = false) {
@@ -265,9 +265,7 @@ function AdminApp() {
     });
     if (updateError) setError(updateError.message);
     else {
-      setNotice(status === 'cancelled'
-        ? 'Order cancelled and reserved stock returned to inventory.'
-        : 'Order status updated.');
+      setNotice(status === 'cancelled' ? 'Order cancelled.' : 'Order status updated.');
       await loadData();
     }
     setBusyOrder('');
@@ -302,9 +300,8 @@ function AdminApp() {
     if (!supabase) return;
     const edit = productEdits[productId];
     const price = Number(edit.price);
-    const stock = Number(edit.stock_pieces);
-    if (!edit.name.trim() || !Number.isFinite(price) || price < 0 || !Number.isInteger(stock) || stock < 0) {
-      setError('Product name, non-negative price, and whole-number stock are required.');
+    if (!edit.name.trim() || !Number.isFinite(price) || price < 0) {
+      setError('Product name and a non-negative price are required.');
       return;
     }
     setBusyProduct(productId);
@@ -315,9 +312,7 @@ function AdminApp() {
       description: edit.description.trim(),
       price,
       image_url: edit.image_url.trim(),
-      stock_pieces: stock,
       active: edit.active,
-      in_stock: edit.in_stock !== false,
     }).eq('id', productId);
     if (updateError) setError(updateError.message);
     else {
@@ -325,6 +320,41 @@ function AdminApp() {
       await loadData();
     }
     setBusyProduct('');
+  }
+
+  async function toggleProductAvailability(productId, inStock) {
+    if (!supabase) return;
+    const product = products.find((item) => item.id === productId);
+    if (!product) {
+      setError('Product not found. Refresh the product list and try again.');
+      return;
+    }
+
+    setBusyProduct(productId);
+    setError('');
+    setNotice('');
+    try {
+      const { error: updateError } = await supabase.rpc('admin_set_product_availability', {
+        p_product_id: productId,
+        p_in_stock: inStock,
+      });
+      if (updateError) {
+        setError(updateError.message);
+      } else {
+        setProducts((current) => current.map((item) => (
+          item.id === productId ? { ...item, in_stock: inStock } : item
+        )));
+        setProductEdits((current) => ({
+          ...current,
+          [productId]: { ...current[productId], in_stock: inStock },
+        }));
+        setNotice(`${product.name} marked ${inStock ? 'in stock' : 'out of stock'}.`);
+      }
+    } catch (updateError) {
+      setError(`Unable to update product availability: ${updateError.message}`);
+    } finally {
+      setBusyProduct('');
+    }
   }
 
   async function addProduct(event) {
@@ -351,12 +381,11 @@ function AdminApp() {
       vegetarian: true,
       tag: 'FRESH DAILY',
       image_url: String(form.get('image_url') || '').trim(),
-      stock_pieces: 0,
-      in_stock: true,
+      in_stock: false,
     });
     if (insertError) setError(insertError.message);
     else {
-      setNotice(`${name} added. Set its stock before accepting orders.`);
+      setNotice(`${name} added. Turn on availability when it is ready to order.`);
       formElement.reset();
       await loadData();
     }
@@ -556,36 +585,45 @@ function AdminApp() {
 
         {section === 'products' && (
           <>
-            <div className="inventory-summary"><Boxes size={18} /><span>Stock is tracked in pieces. A product needs 50 pieces in stock to fulfill one box.</span></div>
+            <div className="availability-summary"><Boxes size={18} /><span>Turn availability on (green) to accept orders, or off (red) to mark a product out of stock.</span></div>
             <section className="admin-panel">
-              <div className="panel-heading"><div><h2>Products & inventory</h2><p>Update prices and stock counts; inactive products are hidden from the shop.</p></div><span className="panel-count">{products.length} products</span></div>
+              <div className="panel-heading"><div><h2>Products & availability</h2><p>Update product details and control whether each active product can be ordered.</p></div><span className="panel-count">{products.length} products</span></div>
               <div className="product-admin-list">
                 {products.map((product) => {
                   const edit = productEdits[product.id] || product;
+                  const inStock = product.in_stock !== false;
                   return (
                     <form className="product-admin-card" key={product.id} onSubmit={(event) => saveProduct(event, product.id)}>
                       <div className="product-admin-heading">
                         <div><strong>{product.name}</strong><span>Code: {product.id}</span></div>
                         <div className="product-admin-toggles">
                           <label className="active-toggle"><input type="checkbox" checked={Boolean(edit.active)} onChange={(event) => changeProduct(product.id, 'active', event.target.checked)} />Active</label>
-                          <label className="active-toggle"><input type="checkbox" checked={edit.in_stock !== false} onChange={(event) => changeProduct(product.id, 'in_stock', event.target.checked)} />In stock</label>
+                          <button
+                            className={`availability-switch ${inStock ? 'available' : 'unavailable'}`}
+                            type="button"
+                            role="switch"
+                            aria-checked={inStock}
+                            aria-label={`${product.name} availability`}
+                            disabled={busyProduct === product.id}
+                            onClick={() => toggleProductAvailability(product.id, !inStock)}
+                          >
+                            <span className="availability-switch-track"><span /></span>
+                            <span>{busyProduct === product.id ? 'Saving…' : inStock ? 'In stock' : 'Out of stock'}</span>
+                          </button>
                         </div>
                       </div>
                       <label>Product name<input value={edit.name} onChange={(event) => changeProduct(product.id, 'name', event.target.value)} required /></label>
                       <label>Description<textarea value={edit.description} onChange={(event) => changeProduct(product.id, 'description', event.target.value)} rows="2" /></label>
                       <label>Product image URL<input value={edit.image_url} onChange={(event) => changeProduct(product.id, 'image_url', event.target.value)} /></label>
-                      <div className="product-admin-fields">
-                        <label>Price per piece (₹)<input type="number" min="0" step="0.01" value={edit.price} onChange={(event) => changeProduct(product.id, 'price', event.target.value)} required /></label>
-                        <label>Available pieces<input type="number" min="0" step="1" value={edit.stock_pieces} onChange={(event) => changeProduct(product.id, 'stock_pieces', event.target.value)} required /></label>
-                      </div>
-                      <div className="product-admin-footer"><span>{product.stock_pieces < 50 ? 'Below one box' : `${Math.floor(product.stock_pieces / 50)} box(es) available`}</span><button className="admin-button primary" type="submit" disabled={busyProduct === product.id}>{busyProduct === product.id ? 'Saving…' : 'Save product'}</button></div>
+                      <label>Price per piece (₹)<input type="number" min="0" step="0.01" value={edit.price} onChange={(event) => changeProduct(product.id, 'price', event.target.value)} required /></label>
+                      <div className="product-admin-footer"><span>Availability saves immediately.</span><button className="admin-button primary" type="submit" disabled={busyProduct === product.id}>{busyProduct === product.id ? 'Saving…' : 'Save product'}</button></div>
                     </form>
                   );
                 })}
               </div>
             </section>
             <section className="admin-panel add-product-panel">
-              <div className="panel-heading"><div><h2>Add a product</h2><p>New products start with zero stock and remain unavailable until stock is added.</p></div><button className="admin-button primary" type="button" onClick={() => document.getElementById('add-product-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}><Plus size={15} /> Add product</button></div>
+              <div className="panel-heading"><div><h2>Add a product</h2><p>New products start unavailable until you turn on their availability.</p></div><button className="admin-button primary" type="button" onClick={() => document.getElementById('add-product-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}><Plus size={15} /> Add product</button></div>
               <form id="add-product-form" className="add-product-form" onSubmit={addProduct}>
                 <label>Name<input name="name" required maxLength="100" /></label>
                 <label>Description<input name="description" maxLength="300" /></label>
@@ -614,7 +652,7 @@ function AdminApp() {
               <article className="report-card"><span>Sales value · loaded orders</span><strong>{money(reports.sales)}</strong></article>
               <article className="report-card"><span>Orders awaiting confirmation</span><strong>{reports.pending}</strong></article>
               <article className="report-card"><span>Pieces ordered · excluding cancellations</span><strong>{reports.pieces.toLocaleString('en-IN')}</strong></article>
-              <article className="report-card"><span>Active products below one box</span><strong>{reports.lowStock}</strong></article>
+              <article className="report-card"><span>Active products out of stock</span><strong>{reports.outOfStock}</strong></article>
             </div>
             <section className="admin-panel">
               <div className="panel-heading"><div><h2>Order totals</h2><p>Based on the latest 200 orders loaded in the dashboard.</p></div></div>

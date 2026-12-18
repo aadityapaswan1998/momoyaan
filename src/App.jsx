@@ -58,7 +58,7 @@ function App() {
       try {
         const { data, error } = await supabase
           .from('products')
-          .select('id,name,description,price,category,vegetarian,tag,image_url,stock_pieces,in_stock')
+          .select('id,name,description,price,category,vegetarian,tag,image_url,in_stock')
           .eq('active', true)
           .order('name');
         if (!active) return;
@@ -68,7 +68,6 @@ function App() {
           setProducts(data.map((product) => ({
             ...product,
             image: product.image_url || sampleMenuItems[0].image,
-            stockPieces: product.stock_pieces,
             inStock: product.in_stock !== false,
           })));
         }
@@ -117,10 +116,6 @@ function App() {
       if (error) {
         setOrderError(`We couldn't place this order: ${error.message}`);
       } else {
-        setProducts((current) => current.map((product) => ({
-          ...product,
-          stockPieces: product.stockPieces - (cart[product.id] || 0),
-        })));
         setOrderReceipt(data);
       }
     } catch (error) {

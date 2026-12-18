@@ -22,7 +22,7 @@ Open the local URL printed by Vite (usually `http://localhost:5173`). The public
 ## Supabase setup
 
 1. Create a Supabase project and run `supabase/migrations/20261217000000_admin_orders.sql` in the Supabase SQL Editor (or apply it with the Supabase CLI).
-   Then apply `supabase/migrations/20261218000000_order_payment.sql` and `supabase/migrations/20261218010000_product_availability.sql` in timestamp order.
+   Then apply `supabase/migrations/20261218000000_order_payment.sql`, `supabase/migrations/20261218010000_product_availability.sql`, and `supabase/migrations/20261218020000_availability_switch.sql` in timestamp order.
 2. In Supabase Authentication, invite the administrator email or create its Auth user. Disable public sign-ups.
 3. Add that user's UUID to the administrator allowlist in the SQL Editor:
 
@@ -35,9 +35,9 @@ Open the local URL printed by Vite (usually `http://localhost:5173`). The public
 5. Copy the project URL and anon/publishable key into `.env.local` using `.env.example` as a guide. These are public client settings; **never use the service-role key**.
 6. In GitHub repository settings, add Actions secrets named `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` with those same public values. Add the same variables to Netlify if deploying there.
 7. Configure custom SMTP in Supabase **Authentication → SMTP Settings**. Update the **Magic link or OTP** and **Reset password** email templates to include `{{ .Token }}` so the one-time codes appear in the emails.
-8. Open `/admin.html` and sign in with the code sent to the administrator email. **Forgot password?** sends a recovery code; verify it before setting a new password. Enter the real stock count for each product before accepting online orders. Seed stock starts at zero intentionally.
+8. Open `/admin.html` and sign in with the code sent to the administrator email. **Forgot password?** sends a recovery code; verify it before setting a new password. In **Products & availability**, turn a product on (green) to allow orders or off (red) to mark it out of stock. New products start unavailable.
 
-The public checkout stores customer name, phone, delivery address, item/price snapshots, and reserves inventory in a database transaction. Products and prices are read from Supabase. Each product requires a 50-piece multiple and the combined order minimum is 200 pieces; cancelling an order restores its stock. Customers pay the delivery partner separately. Admin access is protected by Supabase Auth and row-level security.
+The public checkout stores customer name, phone, delivery address, item/price snapshots, and checks each product's admin-controlled availability in a database transaction. Products and prices are read from Supabase. No piece-count inventory is tracked or decremented. Each product requires a 50-piece multiple and the combined order minimum is 200 pieces. Customers pay the delivery partner separately. Admin access is protected by Supabase Auth and row-level security.
 
 ## Deploy
 
